@@ -86,6 +86,31 @@
               >Desconocido</span
             >
           </div>
+          <div class="card p-3 shadow-sm mb-3" style="max-width: 520px">
+            <h5>Configurar WiFi</h5>
+            <form id="wifiForm">
+              <div class="mb-2">
+                <label class="form-label">Nombre de Red (SSID)</label>
+                <input
+                  id="wifiSSID"
+                  type="text"
+                  class="form-control"
+                  required
+                />
+              </div>
+              <div class="mb-2">
+                <label class="form-label">Contraseña</label>
+                <input
+                  id="wifiPass"
+                  type="password"
+                  class="form-control"
+                  required
+                />
+              </div>
+              <button class="btn btn-primary">Guardar</button>
+              <div id="wifiMsg" class="small mt-2"></div>
+            </form>
+          </div>
 
           <div class="card p-3 shadow-sm" style="max-width: 520px">
             <div class="d-flex align-items-center justify-content-between">

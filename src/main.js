@@ -1,31 +1,20 @@
-// Bootstrap desde npm (sin CDN)
+// Bootstrap desde npm
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import "./style.css";
+
+// Firebase (ya configurado en archivo aparte)
+import { auth } from "./firebaseconfing";
+import {
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+} from "firebase/auth";
 
 /* =============================
    CONFIG
 ============================= */
 const API_BASE = "https://trabajo-wbdc.onrender.com"; // tu API
-/*
-const ENDPOINTS = {
-  status: ${API_BASE}/status,
-  on: ${API_BASE}/turn-on,
-  off: ${API_BASE}/turn-off,
-};*/
-
-// Login simulado:
-const DEMO_EMAIL = "ejemplo@hotmail.com";
-const DEMO_PASS = "123456";
-const TOKEN_KEY = "token_demo";
-
-/* =============================
-   AUTH HELPERS
-============================= */
-const isAuthenticated = () => Boolean(localStorage.getItem(TOKEN_KEY));
-const login = () => localStorage.setItem(TOKEN_KEY, "FAKE_TOKEN");
-const logout = () => localStorage.removeItem(TOKEN_KEY);
-const getToken = () => localStorage.getItem(TOKEN_KEY);
 
 /* =============================
    DOM REFS
@@ -55,13 +44,15 @@ const btnOff = document.querySelector("#btnOff");
 /* =============================
    UI STATE
 ============================= */
+function isAuthenticated() {
+  return Boolean(auth.currentUser);
+}
+
 function showView(view) {
-  // Oculta todas
   loginView.classList.add("d-none");
   dashboardView.classList.add("d-none");
   lightView.classList.add("d-none");
 
-  // Rutas protegidas
   if (!isAuthenticated() && (view === "dashboard" || view === "light")) {
     loginView.classList.remove("d-none");
     return;
@@ -70,15 +61,14 @@ function showView(view) {
   if (view === "dashboard") dashboardView.classList.remove("d-none");
   if (view === "light") {
     lightView.classList.remove("d-none");
-    // cada vez que entras al control, refresca estado
     getStatus();
   }
 }
 
 function updateNav() {
-  if (isAuthenticated()) {
-    userEmailSpan.textContent =
-      localStorage.getItem("last_email") || DEMO_EMAIL;
+  const user = auth.currentUser;
+  if (user) {
+    userEmailSpan.textContent = user.email || "Usuario";
     userEmailSpan.classList.remove("d-none");
     loginBtn.classList.add("d-none");
     logoutBtn.classList.remove("d-none");
@@ -97,45 +87,58 @@ links.forEach((a) => {
   a.addEventListener("click", (e) => {
     e.preventDefault();
     const view = a.getAttribute("data-view");
-    // activa visualmente el link
     links.forEach((l) => l.classList.remove("active"));
     a.classList.add("active");
     showView(view);
   });
 });
 
-loginBtn.addEventListener("click", () => showView("login"));
-
-logoutBtn.addEventListener("click", () => {
-  logout();
-  updateNav();
-  // vuelve a login
+loginBtn.addEventListener("click", () => {
   links.forEach((l) => l.classList.remove("active"));
+  const loginLink = document.querySelector('[data-view="login"]');
+  if (loginLink) loginLink.classList.add("active");
   showView("login");
 });
 
 /* =============================
-   LOGIN (SIMULADO)
+   LOGIN CON FIREBASE
 ============================= */
-loginForm.addEventListener("submit", (e) => {
+loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   loginError.classList.add("d-none");
 
   const email = emailInput.value.trim();
   const pass = passInput.value;
 
-  if (email === DEMO_EMAIL && pass === DEMO_PASS) {
-    login();
-    localStorage.setItem("last_email", email);
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+
     updateNav();
-    // navega al dashboard
     links.forEach((l) => l.classList.remove("active"));
-    document.querySelector('[data-view="dashboard"]').classList.add("active");
+    const dashLink = document.querySelector('[data-view="dashboard"]');
+    if (dashLink) dashLink.classList.add("active");
     showView("dashboard");
-  } else {
-    loginError.textContent = "Credenciales inválidas";
+  } catch (error) {
+    console.error("Error en login:", error);
+    loginError.textContent = "Credenciales inválidas o usuario no registrado.";
     loginError.classList.remove("d-none");
   }
+});
+
+/* =============================
+   LOGOUT CON FIREBASE
+============================= */
+logoutBtn.addEventListener("click", async () => {
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error("Error en logout:", err);
+  }
+  updateNav();
+  links.forEach((l) => l.classList.remove("active"));
+  const loginLink = document.querySelector('[data-view="login"]');
+  if (loginLink) loginLink.classList.add("active");
+  showView("login");
 });
 
 /* =============================
@@ -161,10 +164,10 @@ function renderLight(state) {
 async function getStatus() {
   try {
     lightError.classList.add("d-none");
-    const res = await fetch("https://trabajo-wbdc.onrender.com/status", {
-      headers: authHeaders(),
+    const res = await fetch(`${API_BASE}/status`, {
+      headers: await authHeaders(),
     });
-    // Suponiendo { status: "on" } / { status: "off" }
+    if (!res.ok) throw new Error("Error en la petición");
     const data = await res.json();
     renderLight(data.status);
   } catch (err) {
@@ -177,10 +180,11 @@ async function getStatus() {
 async function turnOn() {
   try {
     lightError.classList.add("d-none");
-    await fetch("https://trabajo-wbdc.onrender.com/turn-on", {
+    const res = await fetch(`${API_BASE}/turn-on`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
     });
+    if (!res.ok) throw new Error("Error en la petición");
     renderLight("on");
   } catch (err) {
     console.error("Error al encender:", err);
@@ -192,10 +196,11 @@ async function turnOn() {
 async function turnOff() {
   try {
     lightError.classList.add("d-none");
-    await fetch("https://trabajo-wbdc.onrender.com/turn-off", {
+    const res = await fetch(`${API_BASE}/turn-off`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: await authHeaders(),
     });
+    if (!res.ok) throw new Error("Error en la petición");
     renderLight("off");
   } catch (err) {
     console.error("Error al apagar:", err);
@@ -204,21 +209,56 @@ async function turnOff() {
   }
 }
 
-// Si tu backend pide Authorization, la enviamos.
-// En este demo, solo se agrega si hay token.
-function authHeaders() {
+async function authHeaders() {
   const headers = { "Content-Type": "application/json" };
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const user = auth.currentUser;
+  if (user) {
+    const token = await user.getIdToken();
+    headers["Authorization"] = `Bearer ${token}`;
+  }
   return headers;
 }
 
 btnOn.addEventListener("click", turnOn);
 btnOff.addEventListener("click", turnOff);
 
+document.getElementById("wifiForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const red = document.getElementById("wifiSSID").value;
+  const contrasena = document.getElementById("wifiPass").value;
+
+  try {
+    const res = await fetch("https://trabajo-wbdc.onrender.com/wifi-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ssid: red, password: contrasena }),
+    });
+
+    const data = await res.json();
+    document.getElementById("wifiMsg").textContent = data.ok
+      ? "✅ Guardado correctamente"
+      : "❌ Error al guardar";
+  } catch (err) {
+    document.getElementById("wifiMsg").textContent =
+      "⚠ No se pudo conectar al servidor";
+  }
+});
 /* =============================
    INICIALIZACIÓN
 ============================= */
+showView("login");
 updateNav();
-// al cargar, muestra login o dashboard según token
-showView(isAuthenticated() ? "dashboard" : "login");
+
+onAuthStateChanged(auth, (user) => {
+  updateNav();
+  const active = document.querySelector("[data-view].active");
+  const desired =
+    active?.getAttribute("data-view") || (user ? "dashboard" : "login");
+
+  links.forEach((l) => l.classList.remove("active"));
+  const link = document.querySelector(`[data-view="${desired}"]`);
+  if (link) link.classList.add("active");
+
+  showView(desired);
+});
