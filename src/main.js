@@ -229,7 +229,7 @@ document.getElementById("wifiForm").addEventListener("submit", async (e) => {
   const contrasena = document.getElementById("wifiPass").value;
 
   try {
-    const res = await fetch("https://exc-1.onrender.com/wifi-config", {
+    const res = await fetch("https://trabajo-wbdc.onrender.com/wifi-config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ssid: red, password: contrasena }),
