@@ -229,51 +229,21 @@ document.getElementById("wifiForm").addEventListener("submit", async (e) => {
   const contrasena = document.getElementById("wifiPass").value;
 
   try {
-    // 1. Enviar credenciales al ESP8266
-    const res = await fetch("https://trabajo-wbdc.onrender.com/wifi-config", {
+    const res = await fetch("https://exc-1.onrender.com/wifi-config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ssid: red, password: contrasena }),
     });
 
     const data = await res.json();
-
-    if (data.ok) {
-      document.getElementById("wifiMsg").textContent =
-        "✅ Credenciales guardadas. Intentando conectar...";
-
-      // 2. Empezar a verificar conexión cada 3s
-      let intentos = 0;
-      const intervalo = setInterval(async () => {
-        intentos++;
-        try {
-          const resStatus = await fetch(
-            "https://trabajo-wbdc.onrender.com/wifi-status"
-          );
-          const statusData = await resStatus.json();
-
-          if (statusData.connected) {
-            document.getElementById("wifiMsg").textContent =
-              "✅ Conectado correctamente a " + red;
-            clearInterval(intervalo);
-          } else if (intentos >= 10) {
-            document.getElementById("wifiMsg").textContent =
-              "❌ No se pudo conectar a la red";
-            clearInterval(intervalo);
-          }
-        } catch (err) {
-          console.log("Error verificando conexión:", err);
-        }
-      }, 3000);
-    } else {
-      document.getElementById("wifiMsg").textContent = "❌ Error al guardar";
-    }
+    document.getElementById("wifiMsg").textContent = data.ok
+      ? "✅ Guardado correctamente"
+      : "❌ Error al guardar";
   } catch (err) {
     document.getElementById("wifiMsg").textContent =
       "⚠ No se pudo conectar al servidor";
   }
 });
-
 /* =============================
    INICIALIZACIÓN
 ============================= */
