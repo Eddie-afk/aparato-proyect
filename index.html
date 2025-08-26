@@ -64,6 +64,46 @@
             </div>
             <button class="btn btn-primary w-100" type="submit">Entrar</button>
             <div id="loginError" class="text-danger small mt-2 d-none"></div>
+
+            <small class="d-block mt-2">
+              ¿No tienes cuenta?
+              <a href="#" id="showRegister">Regístrate aquí</a>
+            </small>
+          </form>
+        </section>
+
+        <!-- REGISTER VIEW -->
+        <section
+          id="registerView"
+          class="container d-none"
+          style="max-width: 420px"
+        >
+          <h3 class="mb-3">Regístrate</h3>
+          <form id="registerForm" class="card p-3 shadow-sm">
+            <div class="mb-3">
+              <label class="form-label">Email</label>
+              <input
+                id="regEmail"
+                type="email"
+                class="form-control"
+                placeholder="ejemplo@hotmail.com"
+                required
+              />
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Password</label>
+              <input
+                id="regPassword"
+                type="password"
+                class="form-control"
+                placeholder="mínimo 6 caracteres"
+                required
+              />
+            </div>
+            <button class="btn btn-primary w-100" type="submit">
+              Registrarse
+            </button>
+            <div id="registerError" class="text-danger small mt-2 d-none"></div>
           </form>
         </section>
 
@@ -77,7 +117,6 @@
             Esta es una vista de ejemplo del dashboard.
           </div>
 
-          <!-- Historial del foco -->
           <div class="card p-3 shadow-sm mt-3">
             <h5>Historial del Foco</h5>
             <table class="table table-sm mt-2">

@@ -4,11 +4,13 @@ import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import "./style.css";
 
 // Firebase (ya configurado en archivo aparte)
-import { auth, db } from "./firebaseconfing";
+import { auth, db } from "./firebaseconfing"; // 🔹 AHORA importamos también db
 import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
 } from "firebase/auth";
 import {
   collection,
@@ -27,6 +29,7 @@ const API_BASE = "https://trabajo-wbdc.onrender.com"; // tu API
    DOM REFS
 ============================= */
 const loginView = document.querySelector("#loginView");
+const registerView = document.querySelector("#registerView");
 const dashboardView = document.querySelector("#dashboardView");
 const lightView = document.querySelector("#lightView");
 
@@ -34,6 +37,12 @@ const loginForm = document.querySelector("#loginForm");
 const emailInput = document.querySelector("#email");
 const passInput = document.querySelector("#password");
 const loginError = document.querySelector("#loginError");
+
+const registerForm = document.querySelector("#registerForm");
+const regEmailInput = document.querySelector("#regEmail");
+const regPassInput = document.querySelector("#regPassword");
+const registerError = document.querySelector("#registerError");
+const showRegisterLink = document.querySelector("#showRegister");
 
 const loginBtn = document.querySelector("#loginBtn");
 const logoutBtn = document.querySelector("#logoutBtn");
@@ -57,6 +66,7 @@ function isAuthenticated() {
 
 function showView(view) {
   loginView.classList.add("d-none");
+  registerView.classList.add("d-none");
   dashboardView.classList.add("d-none");
   lightView.classList.add("d-none");
 
@@ -64,10 +74,12 @@ function showView(view) {
     loginView.classList.remove("d-none");
     return;
   }
+
   if (view === "login") loginView.classList.remove("d-none");
+  if (view === "register") registerView.classList.remove("d-none");
   if (view === "dashboard") {
     dashboardView.classList.remove("d-none");
-    loadHistory(); // carga historial al abrir dashboard
+    loadHistory();
   }
   if (view === "light") {
     lightView.classList.remove("d-none");
@@ -109,10 +121,16 @@ loginBtn.addEventListener("click", () => {
   if (loginLink) loginLink.classList.add("active");
   showView("login");
 });
+showRegisterLink.addEventListener("click", (e) => {
+  e.preventDefault();
+  loginView.classList.add("d-none");
+  registerView.classList.remove("d-none");
+});
 
 /* =============================
    LOGIN CON FIREBASE
 ============================= */
+// Evento de inicio de sesión
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   loginError.classList.add("d-none");
@@ -121,7 +139,16 @@ loginForm.addEventListener("submit", async (e) => {
   const pass = passInput.value;
 
   try {
-    await signInWithEmailAndPassword(auth, email, pass);
+    const userCredential = await signInWithEmailAndPassword(auth, email, pass);
+    const user = userCredential.user;
+
+    if (!user.emailVerified) {
+      await signOut(auth);
+      throw new Error(
+        "⚠ Debes verificar tu correo antes de iniciar sesión. Revisa tu bandeja de entrada."
+      );
+    }
+
     updateNav();
     links.forEach((l) => l.classList.remove("active"));
     const dashLink = document.querySelector('[data-view="dashboard"]');
@@ -129,8 +156,54 @@ loginForm.addEventListener("submit", async (e) => {
     showView("dashboard");
   } catch (error) {
     console.error("Error en login:", error);
-    loginError.textContent = "Credenciales inválidas o usuario no registrado.";
+    loginError.textContent = error.message;
     loginError.classList.remove("d-none");
+  }
+});
+/* =============================
+   REGISTRO CON FIREBASE
+============================= */
+registerForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  registerError.classList.add("d-none");
+
+  const email = regEmailInput.value.trim();
+  const pass = regPassInput.value;
+
+  try {
+    const userCredential = await createUserWithEmailAndPassword(
+      auth,
+      email,
+      pass
+    );
+    const user = userCredential.user;
+
+    await sendEmailVerification(user);
+
+    alert(
+      `✅ Registro exitoso. Se ha enviado un correo a ${email}. Por favor verifica tu correo antes de iniciar sesión.`
+    );
+
+    await signOut(auth);
+    updateNav();
+    links.forEach((l) => l.classList.remove("active"));
+    const loginLink = document.querySelector('[data-view="login"]');
+    if (loginLink) loginLink.classList.add("active");
+    showView("login");
+    registerForm.reset();
+  } catch (err) {
+    console.error("Error al registrarse:", err);
+    if (err.code === "auth/email-already-in-use") {
+      registerError.textContent = "⚠ Este correo ya está registrado.";
+    } else if (err.code === "auth/invalid-email") {
+      registerError.textContent = "⚠ El correo no es válido.";
+    } else if (err.code === "auth/weak-password") {
+      registerError.textContent =
+        "⚠ La contraseña debe tener al menos 6 caracteres.";
+    } else {
+      registerError.textContent = "⚠ Error al registrarse: " + err.message;
+    }
+    registerError.classList.remove("d-none");
   }
 });
 
@@ -170,9 +243,6 @@ function renderLight(state) {
   }
 }
 
-/* =============================
-   HISTORIAL CON FIRESTORE
-============================= */
 async function logHistory(action) {
   const user = auth.currentUser;
   if (!user) return;
@@ -206,7 +276,11 @@ async function loadHistory() {
       tr.innerHTML = `
         <td>${item.email}</td>
         <td>${item.action === "on" ? "Encendido" : "Apagado"}</td>
-        <td>${item.timestamp.toDate().toLocaleString()}</td>
+        <td>${
+          item.timestamp.toDate
+            ? item.timestamp.toDate().toLocaleString()
+            : new Date(item.timestamp).toLocaleString()
+        }</td>
       `;
       tbody.appendChild(tr);
     });
@@ -215,9 +289,22 @@ async function loadHistory() {
   }
 }
 
-/* =============================
-   FUNCIONES ENCENDER/APAGAR
-============================= */
+async function getStatus() {
+  try {
+    lightError.classList.add("d-none");
+    const res = await fetch(`${API_BASE}/status`, {
+      headers: await authHeaders(),
+    });
+    if (!res.ok) throw new Error("Error en la petición");
+    const data = await res.json();
+    renderLight(data.status);
+  } catch (err) {
+    console.error("Error al obtener estado:", err);
+    lightError.textContent = "No se pudo obtener el estado del foco";
+    lightError.classList.remove("d-none");
+  }
+}
+
 async function turnOn() {
   try {
     lightError.classList.add("d-none");
@@ -226,9 +313,8 @@ async function turnOn() {
       headers: await authHeaders(),
     });
     if (!res.ok) throw new Error("Error en la petición");
-
     renderLight("on");
-    await logHistory("on"); // registra acción
+    logHistory("on");
   } catch (err) {
     console.error("Error al encender:", err);
     lightError.textContent = "No se pudo encender el foco";
@@ -244,9 +330,8 @@ async function turnOff() {
       headers: await authHeaders(),
     });
     if (!res.ok) throw new Error("Error en la petición");
-
     renderLight("off");
-    await logHistory("off"); // registra acción
+    logHistory("off");
   } catch (err) {
     console.error("Error al apagar:", err);
     lightError.textContent = "No se pudo apagar el foco";
@@ -254,9 +339,6 @@ async function turnOff() {
   }
 }
 
-/* =============================
-   AUTH HEADERS (API)
-============================= */
 async function authHeaders() {
   const headers = { "Content-Type": "application/json" };
   const user = auth.currentUser;
@@ -270,9 +352,6 @@ async function authHeaders() {
 btnOn.addEventListener("click", turnOn);
 btnOff.addEventListener("click", turnOff);
 
-/* =============================
-   FORMULARIO WIFI
-============================= */
 document.getElementById("wifiForm").addEventListener("submit", async (e) => {
   e.preventDefault();
 
@@ -314,22 +393,3 @@ onAuthStateChanged(auth, (user) => {
 
   showView(desired);
 });
-
-/* =============================
-   OBTENER ESTADO DEL FOCO
-============================= */
-async function getStatus() {
-  try {
-    lightError.classList.add("d-none");
-    const res = await fetch(`${API_BASE}/status`, {
-      headers: await authHeaders(),
-    });
-    if (!res.ok) throw new Error("Error en la petición");
-    const data = await res.json();
-    renderLight(data.status);
-  } catch (err) {
-    console.error("Error al obtener estado:", err);
-    lightError.textContent = "No se pudo obtener el estado del foco";
-    lightError.classList.remove("d-none");
-  }
-}
