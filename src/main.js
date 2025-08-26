@@ -4,12 +4,19 @@ import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import "./style.css";
 
 // Firebase (ya configurado en archivo aparte)
-import { auth } from "./firebaseconfing";
+import { auth, db } from "./firebaseconfing";
 import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
 } from "firebase/auth";
+import {
+  collection,
+  addDoc,
+  query,
+  orderBy,
+  getDocs,
+} from "firebase/firestore";
 
 /* =============================
    CONFIG
@@ -58,7 +65,10 @@ function showView(view) {
     return;
   }
   if (view === "login") loginView.classList.remove("d-none");
-  if (view === "dashboard") dashboardView.classList.remove("d-none");
+  if (view === "dashboard") {
+    dashboardView.classList.remove("d-none");
+    loadHistory(); // carga historial al abrir dashboard
+  }
   if (view === "light") {
     lightView.classList.remove("d-none");
     getStatus();
@@ -112,7 +122,6 @@ loginForm.addEventListener("submit", async (e) => {
 
   try {
     await signInWithEmailAndPassword(auth, email, pass);
-
     updateNav();
     links.forEach((l) => l.classList.remove("active"));
     const dashLink = document.querySelector('[data-view="dashboard"]');
@@ -161,22 +170,54 @@ function renderLight(state) {
   }
 }
 
-async function getStatus() {
+/* =============================
+   HISTORIAL CON FIRESTORE
+============================= */
+async function logHistory(action) {
+  const user = auth.currentUser;
+  if (!user) return;
+
   try {
-    lightError.classList.add("d-none");
-    const res = await fetch(`${API_BASE}/status`, {
-      headers: await authHeaders(),
+    await addDoc(collection(db, "lightHistory"), {
+      email: user.email,
+      action,
+      timestamp: new Date(),
     });
-    if (!res.ok) throw new Error("Error en la petición");
-    const data = await res.json();
-    renderLight(data.status);
   } catch (err) {
-    console.error("Error al obtener estado:", err);
-    lightError.textContent = "No se pudo obtener el estado del foco";
-    lightError.classList.remove("d-none");
+    console.error("Error registrando historial:", err);
   }
 }
 
+async function loadHistory() {
+  try {
+    const q = query(
+      collection(db, "lightHistory"),
+      orderBy("timestamp", "desc")
+    );
+    const querySnapshot = await getDocs(q);
+
+    const tbody = document.querySelector("#historyTableBody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+
+    querySnapshot.forEach((doc) => {
+      const item = doc.data();
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${item.email}</td>
+        <td>${item.action === "on" ? "Encendido" : "Apagado"}</td>
+        <td>${item.timestamp.toDate().toLocaleString()}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch (err) {
+    console.error("Error cargando historial:", err);
+  }
+}
+
+/* =============================
+   FUNCIONES ENCENDER/APAGAR
+============================= */
 async function turnOn() {
   try {
     lightError.classList.add("d-none");
@@ -185,7 +226,9 @@ async function turnOn() {
       headers: await authHeaders(),
     });
     if (!res.ok) throw new Error("Error en la petición");
+
     renderLight("on");
+    await logHistory("on"); // registra acción
   } catch (err) {
     console.error("Error al encender:", err);
     lightError.textContent = "No se pudo encender el foco";
@@ -201,7 +244,9 @@ async function turnOff() {
       headers: await authHeaders(),
     });
     if (!res.ok) throw new Error("Error en la petición");
+
     renderLight("off");
+    await logHistory("off"); // registra acción
   } catch (err) {
     console.error("Error al apagar:", err);
     lightError.textContent = "No se pudo apagar el foco";
@@ -209,6 +254,9 @@ async function turnOff() {
   }
 }
 
+/* =============================
+   AUTH HEADERS (API)
+============================= */
 async function authHeaders() {
   const headers = { "Content-Type": "application/json" };
   const user = auth.currentUser;
@@ -222,6 +270,9 @@ async function authHeaders() {
 btnOn.addEventListener("click", turnOn);
 btnOff.addEventListener("click", turnOff);
 
+/* =============================
+   FORMULARIO WIFI
+============================= */
 document.getElementById("wifiForm").addEventListener("submit", async (e) => {
   e.preventDefault();
 
@@ -244,6 +295,7 @@ document.getElementById("wifiForm").addEventListener("submit", async (e) => {
       "⚠ No se pudo conectar al servidor";
   }
 });
+
 /* =============================
    INICIALIZACIÓN
 ============================= */
@@ -262,3 +314,22 @@ onAuthStateChanged(auth, (user) => {
 
   showView(desired);
 });
+
+/* =============================
+   OBTENER ESTADO DEL FOCO
+============================= */
+async function getStatus() {
+  try {
+    lightError.classList.add("d-none");
+    const res = await fetch(`${API_BASE}/status`, {
+      headers: await authHeaders(),
+    });
+    if (!res.ok) throw new Error("Error en la petición");
+    const data = await res.json();
+    renderLight(data.status);
+  } catch (err) {
+    console.error("Error al obtener estado:", err);
+    lightError.textContent = "No se pudo obtener el estado del foco";
+    lightError.classList.remove("d-none");
+  }
+}
